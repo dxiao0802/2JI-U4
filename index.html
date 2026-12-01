@@ -4472,14 +4472,48 @@ function lVoices(){
 // 先用 Microsoft 自然語音錄好的音檔（audio/），找不到才退回瀏覽器朗讀
 // 題目一個聲音（Andrew）、選項換另一個聲音（Ava），比較像真的考試
 function lKey(v,t){let h=0x811c9dc5;for(const c of new TextEncoder().encode(v+"|"+t)){h^=c;h=Math.imul(h,0x01000193)>>>0;}return h.toString(16).padStart(8,"0");}
-let lAud=null,lSeq=0;
-function lStop(){lSeq++;if(lAud){try{lAud.pause();}catch(e){}lAud=null;}try{speechSynthesis.cancel();}catch(e){}}
+let lAud=null,lSeq=0,lSrcs=[];
+function lStop(){lSeq++;if(lAud){try{lAud.pause();}catch(e){}lAud=null;}lSrcs.forEach(s=>{try{s.stop();}catch(e){}});lSrcs=[];try{speechSynthesis.cancel();}catch(e){}}
+// 一題有好幾段音檔（題目、A.、選項…）。以前是播到哪段才下載哪段，段與段之間會卡。
+// 現在先把整題的音檔一次抓好、解碼，再用 Web Audio 排好時間連續播放。
+const lBufs=new Map(),lDec=new Map();
+function lFetch(k){if(!lBufs.has(k))lBufs.set(k,fetch("audio/"+k+".mp3").then(r=>{if(!r.ok)throw 0;return r.arrayBuffer();}).catch(e=>{lBufs.delete(k);throw e;}));return lBufs.get(k);}
+function lPrefetch(parts){parts.forEach(p=>lFetch(lKey(p.v,p.t)).catch(()=>{}));}
+function lCtxReady(){
+  try{if(navigator.audioSession)navigator.audioSession.type="playback";}catch(e){}  // iPhone 靜音鍵開著也要有聲音
+  try{lCtx=lCtx||new (window.AudioContext||window.webkitAudioContext)();if(lCtx.state==="suspended")lCtx.resume();return lCtx;}catch(e){return null;}
+}
+function lDecode(ctx,k){
+  if(!lDec.has(k))lDec.set(k,lFetch(k).then(b=>new Promise((ok,no)=>ctx.decodeAudioData(b.slice(0),ok,no))).catch(e=>{lDec.delete(k);throw e;}));
+  return lDec.get(k);
+}
+function lOut(ctx){
+  if(lVol<=1){const g=ctx.createGain();g.gain.value=lVol;g.connect(ctx.destination);return g;}
+  if(!lComp){lComp=ctx.createDynamicsCompressor();lComp.threshold.value=-8;lComp.knee.value=6;lComp.ratio.value=12;lComp.attack.value=0.003;lComp.release.value=0.15;lComp.connect(ctx.destination);}
+  const g=ctx.createGain();g.gain.value=lVol;g.connect(lComp);return g;
+}
 function lTTS(p,done){
   try{const vs=lVoices();const u=new SpeechSynthesisUtterance(p.t);u.lang="en-US";u.rate=lRateV;u.volume=lTtsVol();if(vs.length)u.voice=vs[p.v%vs.length];u.onend=done;u.onerror=done;speechSynthesis.speak(u);}
   catch(e){$("lNote").textContent="這個瀏覽器不支援朗讀，請換 Chrome、Edge 或 Safari。";}
 }
 function lSpeak(parts){
-  lStop();const seq=lSeq;let i=0;
+  lStop();const seq=lSeq;
+  const gapOf=p=>p.t.length<4?0.12:0.55;
+  // 正常速度：Web Audio 無縫連播。調過速度（0.8x/1.1x）才用 <audio>，因為它變速不會變音調。
+  const ctx=Math.abs(lRateV-0.95)<0.01&&location.protocol!=="file:"?lCtxReady():null;
+  if(ctx){
+    Promise.all(parts.map(p=>lDecode(ctx,lKey(p.v,p.t)))).then(bufs=>{
+      if(seq!==lSeq)return;
+      const out=lOut(ctx);let t=ctx.currentTime+0.08;
+      bufs.forEach((b,i)=>{const s=ctx.createBufferSource();s.buffer=b;s.connect(out);s.start(t);lSrcs.push(s);t+=b.duration+gapOf(parts[i]);});
+    }).catch(()=>{if(seq===lSeq)lSpeakEl(parts,seq);});
+    return;
+  }
+  lSpeakEl(parts,seq);
+}
+function lSpeakEl(parts,seq){
+  let i=0;
+  lPrefetch(parts);
   const next=()=>{
     if(seq!==lSeq||i>=parts.length)return;
     const p=parts[i++],gap=()=>setTimeout(next,p.t.length<4?120:550);
@@ -4543,7 +4577,7 @@ function lRender(play){
       b.textContent=o.exz;b.onclick=()=>lAnswer(i);box.appendChild(b);
     });
   }
-  if(play)lSpeak(lParts());
+  if(play)lSpeak(lParts());else lPrefetch(lParts());
 }
 function lAnswer(i){
   if(lDone||!lItem)return;
