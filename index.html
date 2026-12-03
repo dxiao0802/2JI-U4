@@ -2608,8 +2608,9 @@ let marks={}, quiz={}, testWords=[], lastTest=null, daily=null, wstat={}, hist={
 const HIST_SEED={"2026-10-27":{"vR":83,"vW":54,"gR":6,"gW":5,"rR":2,"rW":1,"rounds":1},"2026-10-28":{"vR":48,"vW":11,"gR":2,"gW":6,"rR":3,"rW":2,"rounds":1},"2026-10-29":{"vR":101,"vW":46,"gR":2,"gW":6,"rR":3,"rW":1,"rounds":1},"2026-11-03":{"vR":100,"vW":58,"gR":7,"gW":4,"rR":5,"rW":0,"rounds":1},"2026-11-12":{"vR":77,"vW":29,"gR":6,"gW":3,"rR":2,"rW":1,"rounds":1},"2026-11-16":{"vR":129,"vW":41,"gR":14,"gW":16,"rR":1,"rW":2,"rounds":1},"2026-11-24":{"vR":105,"vW":32,"gR":11,"gW":11,"rR":0,"rW":1,"rounds":0}};
 
 /* ============ 雲端同步（GitHub 私密 Gist） ============ */
-// 只在 localStorage 模式（GitHub Pages）啟用。整份資料 last-writer-wins，用 toeic-sync-at 比新舊；
-// 第一次在某台裝置連結時才做合併，避免各台原本的進度被蓋掉。按鍵設定每台不同，不同步。
+// 只在 localStorage 模式（GitHub Pages）啟用。每次同步都把雲端和本機「合併」（mergeData：每題/每字/每天取作答多的那份），
+// 不再整包覆蓋，所以某台離線做的進度之後連上網也會併進來。「需複習」標記和單字量測驗結果會刪除，所以取較新的那台。
+// 按鍵設定每台不同，不同步。（2026-12-03 前是整包 last-writer-wins，離線做的日子會被別台蓋掉）
 const SYNC={tok:"toeic-sync-token",gist:"toeic-sync-gist",at:"toeic-sync-at",file:"toeic.json",desc:"多益練習室 同步資料"};
 const SYNC_DATA=STORE_KEYS.filter(k=>k!=="toeic-keys");
 const SYNC_LOCAL=!!window.storage.__local;
@@ -2651,16 +2652,33 @@ async function push(keepalive){
   await gh("/gists/"+lsGet(SYNC.gist),{method:"PATCH",keepalive:!!keepalive,
     body:JSON.stringify({files:{[SYNC.file]:{content:JSON.stringify(snapshot())}}})});
 }
-// 回傳 "pulled"（本機被雲端取代）/"pushed"/"same"
+// 比內容用：key 排序後再轉字串，避免只是順序不同就當成有變
+function canonJ(v){
+  if(v==null)return"";
+  try{const srt=o=>Array.isArray(o)?o.map(srt):(o&&typeof o==="object")?Object.keys(o).sort().reduce((m,k)=>(m[k]=srt(o[k]),m),{}):o;
+    return JSON.stringify(srt(JSON.parse(v)));}catch(e){return String(v);}
+}
+// 雲端和本機合併。回傳 "pulled"（本機有併入別台的新進度）/"pushed"（只有雲端需要更新）/"same"
 async function syncPull(){
-  const remote=await readRemote(), rAt=remote.at||0, lAt=+(lsGet(SYNC.at)||0);
+  const remote=await readRemote(), rem=(remote&&remote.data)||{}, rAt=(remote&&remote.at)||0;
+  const loc=snapshot().data, lAt=+(lsGet(SYNC.at)||0);
   syncPulledOK=true;
-  if(rAt>lAt&&remote.data){
-    for(const k of SYNC_DATA){if(k in remote.data)lsSet(k,remote.data[k]);else lsDel(k);}
-    lsSet(SYNC.at,String(rAt));return"pulled";
+  const localNewer=lAt>=rAt, older=localNewer?rem:loc, newer=localNewer?loc:rem;
+  const merged=mergeData(older,newer);
+  for(const k of ["toeic-marks","toeic-leveltest"]){  // 會被刪除的資料：用較新那台的整份（那台沒有才用另一台）
+    const v=newer[k]!=null?newer[k]:older[k];if(v!=null)merged[k]=v;else delete merged[k];
   }
-  if(lAt>rAt){await push();return"pushed";}
-  return"same";
+  let chL=false,chR=false;
+  for(const k of SYNC_DATA){
+    const m=merged[k];
+    if(m==null||((m==="{}"||m==="[]")&&loc[k]==null&&rem[k]==null))continue;  // 兩邊都沒有的空資料不用寫
+    if(canonJ(m)!==canonJ(loc[k])){lsSet(k,m);chL=true;}
+    if(canonJ(m)!==canonJ(rem[k]))chR=true;
+  }
+  if(chR||chL){lsSet(SYNC.at,String(Math.max(Date.now(),lAt,rAt)));}
+  else if(rAt>lAt)lsSet(SYNC.at,String(rAt));
+  if(chR)await push();
+  return chL?"pulled":chR?"pushed":"same";
 }
 function syncSchedule(){
   if(!syncOn())return;
@@ -2672,9 +2690,10 @@ async function syncFlush(keepalive){
   if(!syncOn()||syncBusy)return;
   syncBusy=true;syncStatus("busy");
   try{
-    // 這次開頁還沒成功拉過雲端，就先拉（雲端較新會先套用再說）
-    if(!syncPulledOK){const r=await syncPull();if(r==="pulled"){location.reload();return;}}
-    else await push(keepalive);
+    // 每次都「先拉、合併、再推」，不直接覆蓋雲端（別台在這段時間上傳的進度才不會被蓋掉）
+    // 這次開頁第一次就拉到別台的新進度 → 重新載入畫面；之後的合併只寫進本機，下次開頁就看得到
+    const first=!syncPulledOK, r=await syncPull();
+    if(first&&r==="pulled"){location.reload();return;}
     syncStatus("ok","已同步 "+new Date().toLocaleTimeString().slice(0,-3));
   }catch(e){syncStatus("err","同步失敗："+e.message);}
   finally{syncBusy=false;}
