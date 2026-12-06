@@ -8,12 +8,14 @@
 <script>
 function nightPref(){try{return localStorage.getItem("toeic-night")||"auto";}catch(e){return "auto";}}
 function sakuraPref(){try{return localStorage.getItem("toeic-sakura")||"off";}catch(e){return "off";}}
+function glassPref(){try{return localStorage.getItem("toeic-glass")||"off";}catch(e){return "off";}}
 function applyNight(){
   const p=nightPref(),h=new Date().getHours();
   const on=p==="on"||(p==="auto"&&(h>=22||h<7));
   const sak=sakuraPref()!=="off";
   document.documentElement.dataset.night=on?"on":"off";
   document.documentElement.dataset.sakura=sak?"on":"off";
+  document.documentElement.dataset.glass=glassPref()==="on"?"on":"off";
   const m=document.getElementById("themeColor");if(m)m.content=sak?(on?"#1A1320":"#FFFAFC"):(on?"#141922":"#FCFDFE");
 }
 applyNight();
@@ -409,11 +411,64 @@ applyNight();
   .rtimer.over{color:var(--red);font-weight:700}
   .lplay{display:block;width:100%;margin:0 0 12px}
   @media (max-width:559px){.tabs .tab:last-child{grid-column:span 2}}
+  /* ============ 💧 液態玻璃（每台裝置自己記，預設關） ============ */
+  :root[data-glass="on"]{
+    --sheet:rgba(255,255,255,.46); --card:rgba(255,255,255,.62); --chip:rgba(255,255,255,.40);
+    --btn2:rgba(255,255,255,.50); --line:rgba(255,255,255,.75); --rule:rgba(36,86,166,.14);
+    --print-tint:rgba(255,255,255,.72); --stamp-bg:rgba(255,255,255,.80);
+    --gl-hi:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.35),0 6px 18px rgba(40,60,110,.13);
+    --gl-bg:radial-gradient(60% 45% at 12% 8%,#9CC7FF 0,transparent 70%),radial-gradient(55% 40% at 92% 22%,#F7B3D8 0,transparent 70%),
+      radial-gradient(60% 45% at 18% 72%,#A7EBD8 0,transparent 70%),radial-gradient(55% 45% at 88% 88%,#C8B6FF 0,transparent 70%),#E9EEF8;
+  }
+  :root[data-glass="on"][data-night="on"]{
+    --sheet:rgba(30,38,56,.46); --card:rgba(34,42,62,.66); --chip:rgba(30,38,56,.40);
+    --btn2:rgba(60,80,120,.40); --line:rgba(255,255,255,.16); --rule:rgba(143,178,232,.16);
+    --print-tint:rgba(255,255,255,.10); --stamp-bg:rgba(20,25,34,.80);
+    --gl-hi:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(255,255,255,.05),0 8px 22px rgba(0,0,0,.35);
+    --gl-bg:radial-gradient(60% 45% at 12% 8%,#1F3E7A 0,transparent 70%),radial-gradient(55% 40% at 92% 22%,#5A2350 0,transparent 70%),
+      radial-gradient(60% 45% at 18% 72%,#124A44 0,transparent 70%),radial-gradient(55% 45% at 88% 88%,#36286E 0,transparent 70%),#0B0E16;
+  }
+  :root[data-glass="on"][data-sakura="on"]{
+    --gl-bg:radial-gradient(60% 45% at 12% 8%,#FFC4DD 0,transparent 70%),radial-gradient(55% 40% at 92% 22%,#FFD9C2 0,transparent 70%),
+      radial-gradient(60% 45% at 18% 72%,#E7C6FF 0,transparent 70%),radial-gradient(55% 45% at 88% 88%,#FFB3CF 0,transparent 70%),#FBEFF4;
+  }
+  :root[data-glass="on"][data-sakura="on"][data-night="on"]{
+    --gl-bg:radial-gradient(60% 45% at 12% 8%,#5C2148 0,transparent 70%),radial-gradient(55% 40% at 92% 22%,#4A2A1E 0,transparent 70%),
+      radial-gradient(60% 45% at 18% 72%,#3A1F5C 0,transparent 70%),radial-gradient(55% 45% at 88% 88%,#5E1E3C 0,transparent 70%),#0F0A13;
+  }
+  /* 背景只畫一次、固定不動：滑動時不用重算 */
+  :root[data-glass="on"] body{background:var(--gl-bg);background-attachment:fixed}
+  :root[data-glass="on"] .wrap{background:transparent;box-shadow:none}
+  :root[data-glass="on"] .wrap::before{opacity:.35}
+  /* 真的模糊只用在最上面兩塊，其他用半透明＋反光邊，舊手機也不卡 */
+  :root[data-glass="on"] header,:root[data-glass="on"] .tabs{
+    -webkit-backdrop-filter:blur(18px) saturate(180%);backdrop-filter:blur(18px) saturate(180%)}
+  :root[data-glass="on"] header{position:sticky;top:0;z-index:30;margin:-8px -8px 14px;padding:8px;border-radius:16px;
+    background:var(--sheet);box-shadow:var(--gl-hi);border:1px solid var(--line)}
+  :root[data-glass="on"] .tabs{border-radius:16px;gap:0;background:var(--sheet);box-shadow:var(--gl-hi);padding:4px}
+  :root[data-glass="on"] .tab{background:transparent;border-radius:12px}
+  :root[data-glass="on"] .tab.on,:root[data-glass="on"] .tab.on:hover{background:var(--solid-print);color:#fff;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 3px 10px rgba(36,86,166,.35)}
+  :root[data-glass="on"] .chip,:root[data-glass="on"] .cz-sel,:root[data-glass="on"] .opt,
+  :root[data-glass="on"] .nav button,:root[data-glass="on"] .kb-toggle,:root[data-glass="on"] .kb-actions button,:root[data-glass="on"] .qnav button,
+  :root[data-glass="on"] .sakura-btn,:root[data-glass="on"] .night-btn,:root[data-glass="on"] .glass-btn,:root[data-glass="on"] .sync-btn{
+    border-radius:999px;box-shadow:var(--gl-hi)}
+  /* 橫向捲動的組別列會把外陰影切成一塊方框，只留內反光 */
+  :root[data-glass="on"] .chip,:root[data-glass="on"] .cz-sel{box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 3px rgba(40,60,110,.12)}
+  :root[data-glass="on"][data-night="on"] .chip,:root[data-glass="on"][data-night="on"] .cz-sel{box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+  :root[data-glass="on"] .opt{border-radius:16px}
+  :root[data-glass="on"] .opt.correct{background:color-mix(in srgb,var(--ok-tint) 80%,transparent)}
+  :root[data-glass="on"] .opt.wrong{background:color-mix(in srgb,var(--red-tint) 80%,transparent)}
+  :root[data-glass="on"] .face{border-radius:20px;box-shadow:var(--gl-hi)}
+  :root[data-glass="on"] .btn{border-radius:999px;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 -2px 0 rgba(0,0,0,.12),0 6px 16px rgba(30,50,90,.22)}
+  :root[data-glass="on"] .qcard{border-top:none;background:var(--sheet);border:1px solid var(--line);border-radius:20px;padding:14px 14px 8px;box-shadow:var(--gl-hi);margin-bottom:10px}
+  .glass-btn{background:var(--sheet);border:1px solid var(--line);color:var(--print);border-radius:4px;padding:3px 7px;font-size:12px;cursor:pointer;white-space:nowrap}
+  :root[data-glass="on"] .glass-btn{background:var(--solid-print);color:#fff;border-color:transparent}
 </style>
 </head>
 <body>
 <div class="wrap">
-<header><h1>多益練習室</h1><div class="hdr-r"><div class="count" id="count"></div><button class="sakura-btn" id="sakuraBtn" type="button">🌸</button><button class="night-btn" id="nightBtn" type="button">深夜 自動</button><button class="sync-btn off" id="syncBtn">☁️ 同步</button></div></header>
+<header><h1>多益練習室</h1><div class="hdr-r"><div class="count" id="count"></div><button class="sakura-btn" id="sakuraBtn" type="button">🌸</button><button class="glass-btn" id="glassBtn" type="button" title="液態玻璃" aria-label="液態玻璃">💧</button><button class="night-btn" id="nightBtn" type="button">深夜 自動</button><button class="sync-btn off" id="syncBtn">☁️ 同步</button></div></header>
 <div class="kb-panel sync-panel hidden" id="syncPanel">
   <h3>☁️ 雲端同步</h3>
   <div class="sub">進度存在你自己 GitHub 帳號的私密 Gist，電腦、手機打開都是同一份。</div>
@@ -4387,6 +4442,14 @@ function sakuraCheer(from,quiet){
   const show=()=>{const p=sakuraPref();btn.innerHTML=SK_TEXT[p]||SK_TEXT.off;btn.title=SK_LONG[p]||SK_LONG.off;btn.setAttribute("aria-label",btn.title);applyNight();p==="off"?skUnmount():skMount();};
   btn.onclick=()=>{try{localStorage.setItem("toeic-sakura",SK_NEXT[sakuraPref()]||"off");}catch(e){}show();if(sakuraPref()!=="off")sakuraCheer(btn,true);};
   try{speechSynthesis.getVoices();}catch(e){}
+  show();
+})();
+
+/* ============ 💧 液態玻璃 ============ */
+(()=>{
+  const btn=$("glassBtn");
+  const show=()=>{const on=glassPref()==="on";btn.title=on?"液態玻璃：開":"液態玻璃：關";btn.setAttribute("aria-label",btn.title);applyNight();};
+  btn.onclick=()=>{try{localStorage.setItem("toeic-glass",glassPref()==="on"?"off":"on");}catch(e){}show();};
   show();
 })();
 
