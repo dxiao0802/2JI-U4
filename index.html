@@ -81,6 +81,8 @@ applyNight();
   .chips-scroll:not(.open)::-webkit-scrollbar{display:none}
   .chips-more{display:block;margin:-4px 0 10px auto;background:none;border:none;color:var(--print);font-size:12.5px;padding:3px 0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
   /* 單字卡：保留索引卡 */
+  /* 卡片飛出去時不要把網頁撐寬（手機會縮放、畫面抽一下）：裁在頁面邊緣 */
+  .wrap{overflow-x:clip}
   .cardwrap{perspective:1200px;margin-top:4px;position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none}
   .cardwrap.fly{transition:transform .22s ease-in,opacity .22s ease-in}
   .cardwrap.snap{transition:transform .25s cubic-bezier(.2,.8,.3,1.25),opacity .2s}
