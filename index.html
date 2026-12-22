@@ -481,6 +481,22 @@ applyNight();
   :root[data-glass="on"] .qnav button:last-child:hover{background:var(--solid-print-hover)}
   .glass-btn{background:var(--sheet);border:1px solid var(--line);color:var(--print);border-radius:4px;padding:3px 7px;font-size:12px;cursor:pointer;white-space:nowrap}
   :root[data-glass="on"] .glass-btn{background:var(--solid-print);color:#fff;border-color:transparent}
+  /* animate-ui 風格（2026-12-22）：分頁滑塊、按鈕水波紋、長條和數字滾動。系統開「減少動態」就全部關掉。 */
+  .tabs{position:relative}
+  .tab-hl{position:absolute;left:0;top:0;width:0;height:0;background:var(--mark);pointer-events:none;z-index:0;opacity:0}
+  .tabs.hl-ready{gap:0;background:var(--sheet)}
+  .tabs.hl-ready .tab-hl{opacity:1}
+  .tabs.hl-anim .tab-hl{transition:transform .45s cubic-bezier(.34,1.36,.5,1),width .45s cubic-bezier(.34,1.36,.5,1),height .3s ease}
+  .tabs.hl-ready .tab{position:relative;z-index:1;background:transparent;box-shadow:1px 0 0 var(--line),0 1px 0 var(--line);transition:color .25s,background .2s}
+  .tabs.hl-ready .tab.on,.tabs.hl-ready .tab.on:hover{background:transparent}
+  .tabs.hl-ready .tab:not(.on):hover{background:var(--print-tint)}
+  :root[data-glass="on"] .tab-hl{background:var(--solid-print);border-radius:12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 3px 10px rgba(36,86,166,.35)}
+  :root[data-glass="on"] .tabs.hl-ready .tab,:root[data-glass="on"] .tabs.hl-ready .tab.on{box-shadow:none}
+  :root[data-glass="on"] .tabs.hl-ready .tab:not(.on):hover{background:transparent}
+  .rpl-host{overflow:hidden}
+  .rpl{position:absolute;border-radius:50%;pointer-events:none;background:currentColor;opacity:.25;transform:scale(0);animation:rpl .6s cubic-bezier(.22,1,.36,1) forwards}
+  @keyframes rpl{to{transform:scale(1);opacity:0}}
+  @media (prefers-reduced-motion: reduce){.tabs.hl-anim .tab-hl{transition:none}.rpl{display:none}}
 </style>
 </head>
 <body>
@@ -4919,6 +4935,57 @@ function renderScore(){
 }
 function pctTxt(p){return p.acc===null?"未作答":`${Math.round(p.acc*100)}%（${p.n} 次）`;}
 
+
+/* ============ animate-ui 風格動畫 ============ */
+(function(){
+  const RM=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // 1. 分頁滑塊：選到的底色滑過去，而不是瞬間跳過去
+  const T=document.querySelector(".tabs");
+  if(T){
+    const hl=document.createElement("span");hl.className="tab-hl";T.prepend(hl);
+    const mv=()=>{const b=T.querySelector(".tab.on");if(!b||!b.offsetWidth)return;
+      hl.style.transform=`translate(${b.offsetLeft}px,${b.offsetTop}px)`;hl.style.width=b.offsetWidth+"px";hl.style.height=b.offsetHeight+"px";};
+    T.classList.add("hl-ready");mv();
+    requestAnimationFrame(()=>requestAnimationFrame(()=>T.classList.add("hl-anim")));
+    new MutationObserver(mv).observe(T,{subtree:true,attributes:true,attributeFilter:["class"]});
+    addEventListener("resize",mv);
+    if(window.ResizeObserver)new ResizeObserver(mv).observe(T);
+  }
+  if(RM)return;
+  // 2. 水波紋：從手指按下的位置擴散
+  const SEL=".btn,.chip,.opt,.tab,.copybtn,.redbtn,.cz-sel,.nav button,.qnav button,.kb-actions button";
+  document.addEventListener("pointerdown",e=>{
+    const el=e.target.closest&&e.target.closest(SEL);if(!el||el.disabled)return;
+    if(getComputedStyle(el).position==="static")el.style.position="relative";
+    el.classList.add("rpl-host");
+    const r=el.getBoundingClientRect(),d=Math.hypot(Math.max(e.clientX-r.left,r.right-e.clientX),Math.max(e.clientY-r.top,r.bottom-e.clientY))*2;
+    const s=document.createElement("span");s.className="rpl";
+    s.style.cssText=`width:${d}px;height:${d}px;left:${e.clientX-r.left-d/2}px;top:${e.clientY-r.top-d/2}px`;
+    el.appendChild(s);setTimeout(()=>s.remove(),650);
+  },{passive:true});
+  // 3. 長條從 0 長出來、數字從 0 滾上去
+  const ease=t=>1-Math.pow(1-t,3);
+  function countText(node){
+    const src=node.nodeValue;if(!/\d/.test(src))return;
+    const parts=src.split(/(\d[\d,]*)/);const t0=performance.now(),D=750;
+    const step=now=>{const k=ease(Math.min(1,(now-t0)/D));
+      node.nodeValue=parts.map((p,i)=>{if(i%2===0)return p;const v=+p.replace(/,/g,""),c=Math.round(v*k);return p.includes(",")?c.toLocaleString():String(c);}).join("");
+      if(k<1)requestAnimationFrame(step);else node.nodeValue=src;};
+    requestAnimationFrame(step);
+  }
+  function animIn(root){
+    if(!root)return;
+    root.querySelectorAll(".bar>div").forEach((b,i)=>{const w=b.style.width;if(!w)return;
+      b.style.transition="none";b.style.width="0";b.offsetWidth;
+      b.style.transition=`width .8s cubic-bezier(.22,1,.36,1) ${Math.min(i*30,400)}ms`;b.style.width=w;});
+    root.querySelectorAll(".t-est,#statScore b").forEach(el=>{
+      const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode()))countText(n);});
+  }
+  const wrap=(name,root)=>{const f=window[name];if(typeof f!=="function")return;
+    window[name]=function(){const r=f.apply(this,arguments);try{animIn(root())}catch(e){}return r;};};
+  wrap("renderStats",()=>$("sec-stats"));
+  wrap("showResult",()=>$("tResult"));
+})();
 </script>
 </body>
 </html>
